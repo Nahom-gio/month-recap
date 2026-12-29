@@ -56,7 +56,7 @@ node cli.js --branch shop=develop ~/code
 ## How it counts
 
 - A commit belongs to the day it was written. Merge commits and stashes are left out.
-- "Merged" means it is on the remote's default branch, in your local copy. Run `git fetch` first, and use `--branch` if your team merges somewhere else, such as `develop`.
+- "Merged" means it is on the remote's default branch, in your local copy. It warns you when a copy was last fetched too long ago to be complete; run `git fetch` there. Use `--branch` if your team merges somewhere else, such as `develop`.
 - A rebased or cherry-picked commit counts once.
 - After a squash merge, the original commits still show as not merged while their branch exists, next to the squashed commit.
 - Themes come from commit messages such as `fix(search): ...`.

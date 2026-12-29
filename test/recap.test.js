@@ -50,6 +50,16 @@ test('links only for pushed commits, and no credentials', async () => {
   assert.ok(!JSON.stringify(r).includes('s3cret'));
   const w = await march([d], { branches: { app: 'nope' } }); assert.match(w.warnings.join(), /"nope" not found/);
 });
+test('warns about copies that are out of date', async () => {
+  const d = repo('five/app'); commit(d, 'feat: a', '2026-03-05'); g(d, ['remote', 'add', 'origin', 'https://github.com/acme/app.git']);
+  const head = path.join(d, '.git/FETCH_HEAD'), fetched = day => { fs.writeFileSync(head, ''); const t = new Date(`${day}T12:00`); fs.utimesSync(head, t, t); };
+  const text = async more => { const r = await march([d], more); return [r.warnings.join(), r.months.flatMap(m => m.notes).join(), JSON.stringify(r.months)]; };
+  assert.equal((await text())[0], '', 'never fetched: nothing to say');
+  fetched('2026-03-16'); const [warn, note, page] = await text();
+  assert.match(warn, /last fetched 2026-03-16.*git -C .* fetch/); assert.match(note, /May be missing newer work: app \(last fetched 16 March 2026\)/); assert.ok(!page.includes(path.basename(root)), 'no folder names in the page');
+  assert.match((await text({ months: ['2026-04'], today: '2026-04-20' }))[0], /may be missing/, 'also when nothing was found');
+  assert.equal((await text({ today: '2026-03-17' }))[0], ''); fetched('2026-04-01'); assert.equal((await text())[0], '');
+});
 test('a commit message cannot inject markup into the page', () => {
   const html = render([{ month: '2026-03', repos: [{ name: 'x', commits: [{ s: '</script><img src=x onerror=1> $& \u2028' }] }] }]);
   assert.equal(html.split('</script>').length, 2); assert.ok(!html.includes('<img src=x')); assert.ok(html.includes('$&'));

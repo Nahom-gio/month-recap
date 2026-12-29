@@ -38,15 +38,27 @@ async function mergeBranch(dir, remote, wanted) {
   for (const b of options) if (b && b !== 'origin/HEAD' && await tryGit(dir, 'rev-parse', '--verify', '--quiet', `${b}^{commit}`)) return b;
 }
 
+// The day this copy last heard from its remote. A push does not count: it brings nothing in.
+function lastFetch(common) {
+  for (const f of ['FETCH_HEAD', 'logs/refs/remotes/origin/HEAD']) try { return localDay(fs.statSync(path.join(common, f)).mtime); } catch { /* try the next one */ }
+}
+// Two days or more before the end of the period, so a fetch yesterday is fine
+const isStale = (r, through) => { const [y, m, d] = through.split('-').map(Number); return !!r.fetched && r.fetched < localDay(new Date(y, m - 1, d - 1)); };
+
 // One pass per repository, however many months are asked for
-async function readRepo({ dir, remote }, first, last, opt) {
+async function readRepo({ dir, remote, common }, first, last, opt) {
   const own = (await tryGit(dir, 'config', 'user.email')).toLowerCase();
   const authors = new Set((opt.authors.length ? opt.authors : [own]).filter(Boolean).map(a => a.toLowerCase()));
   // Named refs only: --all would also count stashes
   const log = await tryGit(dir, 'log', '--branches', '--remotes', '--tags', '--no-merges', ...(first ? [`--since=${first}T00:00:00`] : []), '--date=short', '--format=%H%x1f%ae%x1f%ad%x1f%at%x1f%s');
   const mine = log.split('\n').map(l => l.split('\x1f')).filter(([, email, d]) => (!first || d >= first) && d <= last && authors.has(email.toLowerCase()));
-  if (!mine.length) return;
-  const base = path.basename(dir), id = remote?.slug || base;
+  const base = path.basename(dir), id = remote?.slug || base, fetched = remote ? lastFetch(common) : undefined;
+  const name = opt.names[id] || opt.names[base] || id.split('/').pop();
+  if (!mine.length) {
+    // Nothing found, but recently active: an old copy may be the reason
+    const recent = first && fetched && await tryGit(dir, 'log', '--branches', '--remotes', '--no-merges', `--since=${localDay(new Date(new Date(`${first}T12:00`) - 60 * 864e5))}`, '--format=%ae');
+    return recent && recent.toLowerCase().split('\n').some(e => authors.has(e)) ? { name, remote: true, dir, fetched, commits: [] } : undefined;
+  }
   const wanted = opt.branches[id] || opt.branches[id.split('/').pop()];
   const branch = await mergeBranch(dir, remote, wanted);
   const merged = new Set((await tryGit(dir, 'rev-list', branch)).split('\n'));
@@ -61,7 +73,7 @@ async function readRepo({ dir, remote }, first, last, opt) {
   const commits = [...seen.values()].sort((a, b) => a.at - b.at).map(c => ({
     h: c.h.slice(0, 9), d: c.d, ...describe(c.subject), m: c.m,
     u: web && c.p ? `https://${remote.host}/${remote.slug}${web}${c.h}` : undefined, l: c.p ? undefined : 1 }));
-  return { name: opt.names[id] || opt.names[base] || id.split('/').pop(), remote: !!remote, branch: branch.replace(/^origin\//, ''), wantedMissing: wanted && branch.replace(/^origin\//, '') !== wanted ? wanted : undefined, commits };
+  return { name, dir, fetched, remote: !!remote, branch: branch.replace(/^origin\//, ''), wantedMissing: wanted && branch.replace(/^origin\//, '') !== wanted ? wanted : undefined, commits };
 }
 
 export async function collect({ dirs, months, authors = [], branches = {}, names = {}, depth = 6, today = localDay() }) {
@@ -85,7 +97,12 @@ export async function collect({ dirs, months, authors = [], branches = {}, names
     const same = (a, b) => a.d === b.d && a.s === b.s;
     kept = kept.filter((r, i) => r.remote || !kept.some((q, j) => (j < i || q.remote) && q !== r && r.commits.every(c => q.commits.some(x => same(c, x))) && warnings.push(`Skipped ${r.name}: a copy of ${q.name}`)));
     for (const r of kept) { if (r.wantedMissing) missing.add(`${r.name}: branch "${r.wantedMissing}" not found, used "${r.branch}"`); delete r.wantedMissing; }
-    if (kept.length) result.push(summarise(month, last < today ? last : today, kept));
+    const through = last < today ? last : today, old = kept.filter(r => isStale(r, through));
+    const day = d => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const notes = old.length ? [`May be missing newer work: ${old.map(r => `${r.name} (last fetched ${day(r.fetched)})`).join(', ')}. Run git fetch there, then make this page again.`] : undefined;
+    if (kept.length) result.push(summarise(month, through, kept.map(({ dir, fetched, ...r }) => r), notes));
   }
+  const end = all || lastDay(wanted.at(-1)) > today ? today : lastDay(wanted.at(-1));
+  for (const r of found) if (isStale(r, end)) missing.add(`${r.name} may be missing newer work: last fetched ${r.fetched}. To update it: git -C "${r.dir}" fetch`);
   return { months: result, warnings: [...new Set([...warnings, ...missing])], scanned: list.length };
 }
