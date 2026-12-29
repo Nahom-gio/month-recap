@@ -1,0 +1,11 @@
+name = "month-recap-login"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[observability]
+enabled = false
+
+[vars]
+PAGE_URL = "https://nahom-gio.github.io/month-recap/app/"
+CLIENT_ID = ""
+# CLIENT_SECRET is not here. Set it with: npx wrangler secret put CLIENT_SECRET

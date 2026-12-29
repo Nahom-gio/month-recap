@@ -1,3 +1,5 @@
 month-recap.html
 month-recap.json
 node_modules/
+.wrangler/
+.dev.vars
