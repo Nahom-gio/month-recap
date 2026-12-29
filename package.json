@@ -1,0 +1,11 @@
+{
+  "name": "month-recap",
+  "version": "0.1.0",
+  "description": "A private monthly report of your git commits, made on your own computer",
+  "type": "module",
+  "bin": { "month-recap": "cli.js" },
+  "files": ["cli.js", "collect.js", "page.js", "template.html"],
+  "scripts": { "test": "node --test", "demo": "node demo/make.js" },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}
