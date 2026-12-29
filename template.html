@@ -42,7 +42,7 @@ b.n{display:block;font-size:clamp(28px,4vw,44px)}
 <div class="filters"><label>Search<input id="q" type="search" placeholder="Words, ticket or hash"></label><label>Repository<select id="fr"></select></label><label>Theme<select id="ft"></select></label><label>Status<select id="fs"><option value="">All</option><option value="1">Merged</option><option value="0">Not merged</option><option value="l">Only on my computer</option></select></label></div>
 <p id="count" aria-live="polite"></p><ul id="list"></ul><button id="more">Show more</button></section></main>
 <script>
-const DATA="__DATA__";
+let DATA="__DATA__";
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const label=(m,o={month:'long',year:'numeric'})=>new Date(+m.slice(0,4),m.slice(5,7)-1,+(m.slice(8)||1)).toLocaleDateString('en-GB',o);
@@ -52,7 +52,7 @@ const group=k=>{const g={};for(const c of C){const x=g[c[k]]??=[0,0];x[c.m?0:1]+
 const bars=(id,k)=>{const g=group(k),max=Math.max(...g.map(([,v])=>v[0]+v[1]));$(id).innerHTML=g.map(([n,[a,b]])=>`<div class="bar" title="${a} merged, ${b} not merged"><span>${esc(n)}</span><div class="track">${a?`<i style="width:${a/max*100}%;background:var(--merged)"></i>`:''}${b?`<i style="width:${b/max*100}%;background:var(--open)"></i>`:''}</div><span>${a+b}</span></div>`).join('')};
 const draw=()=>{if(!D)return;const s=$('days'),W=s.clientWidth,H=270,L=30,B=26,T=22,n=new Date(+D.month.slice(0,4),+D.month.slice(5),0).getDate();
  const v=Array.from({length:n},(_,i)=>{const d=`${D.month}-${String(i+1).padStart(2,'0')}`,x=C.filter(c=>c.d===d),a=x.filter(c=>c.m).length;return{d,a,b:x.length-a}});
- const max=Math.max(1,...v.map(x=>x.a+x.b)),step=max>20?10:max>8?5:2,top=Math.ceil(max/step)*step,y=q=>H-B-q/top*(H-B-T),bw=(W-L)/n,w=Math.min(24,bw-2),every=bw<20?5:1;
+ const max=Math.max(1,...v.map(x=>x.a+x.b)),step=max>200?100:max>100?50:max>50?20:max>20?10:max>8?5:2,top=Math.ceil(max/step)*step,y=q=>H-B-q/top*(H-B-T),bw=(W-L)/n,w=Math.min(24,bw-2),every=bw<20?5:1;
  let o='';for(let q=0;q<=top;q+=step)o+=`<line x1="${L}" x2="${W}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${L-8}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
  const cap=(x,y0,h,f)=>{const r=Math.min(4,h,w/2);return`<path fill="${f}" d="M${x} ${y0+h}v${-(h-r)}q0 ${-r} ${r} ${-r}h${w-2*r}q${r} 0 ${r} ${r}v${h-r}z"/>`};
  v.forEach((x,i)=>{const X=L+i*bw+(bw-w)/2,t=x.a+x.b,say=`${label(x.d,{weekday:'long',day:'numeric',month:'long'})}: ${plural(t,'commit')}${t?`, ${x.a} merged and ${x.b} not merged`:''}`;
@@ -84,7 +84,9 @@ $('month').onchange=e=>{location.hash=e.target.value};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(D.recap);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}setTimeout(()=>$('copy').textContent='Copy recap',2000)};
 for(const e of['pointerover','focusin','click'])$('days').addEventListener(e,x=>{const g=x.target.closest('g');if(g)$('tip').textContent=g.dataset.say});
 const ro=new ResizeObserver(draw);ro.observe($('days'));
-addEventListener('hashchange',route);
-months=DATA.months.map(x=>x.month).sort().reverse();$("month").innerHTML=months.map(m=>`<option value="${m}">${label(m)}</option>`).join("");$("sample").hidden=!DATA.sample;route();
+addEventListener('hashchange',()=>DATA&&route());
+const start=()=>{months=DATA.months.map(x=>x.month).sort().reverse();$("month").innerHTML=months.map(m=>`<option value="${m}">${label(m)}</option>`).join("");$("sample").hidden=!DATA.sample;route()};
+globalThis.showRecap=d=>{DATA=d;start()};
+if(DATA)start();
 }
 </script></body></html>

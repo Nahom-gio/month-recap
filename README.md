@@ -12,7 +12,13 @@ It searches your folders for git repositories, finds your commits on every branc
 
 **[See the demo](https://nahom-gio.github.io/month-recap/demo/)** with made-up data.
 
-## Use it
+## Try it in your browser
+
+**[Open the web version](https://nahom-gio.github.io/month-recap/app/)** and type a GitHub username. There is nothing to install.
+
+It reads your commits and pull requests straight from GitHub. Public repositories need no account. For private ones, add a read-only access token: it is sent only to GitHub and never saved. Work that is not on GitHub is not shown, so the version below is more complete.
+
+## Run it on your computer
 
 You need [Node.js](https://nodejs.org) 20 or later and [Git](https://git-scm.com). There is nothing else to install.
 
@@ -34,7 +40,7 @@ node cli.js --branch shop=develop ~/code
 
 ## Privacy
 
-- Nothing is uploaded, and the page makes no network requests.
+- On your computer, nothing is uploaded and the page makes no network requests. The web version talks only to GitHub.
 - Repositories are only read. It never fetches, commits or changes anything.
 - The page contains your commit messages. Check that you may share them before you send it to anyone.
 
@@ -61,6 +67,6 @@ Put a `month-recap.json` in the folder you run it from:
 
 ## Develop
 
-`npm test` runs the tests. `npm run demo` rebuilds the demo page.
+`npm test` runs the tests. `npm run build` rebuilds the demo and web pages.
 
 MIT license.

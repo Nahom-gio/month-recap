@@ -3,13 +3,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
+import { describe, summarise, lastDay, localDay } from './summary.js';
+
+export { describe, summarise, lastDay, localDay };
 
 const run = promisify(execFile);
 const git = async (dir, ...args) =>
   (await run('git', ['-C', dir, ...args], { maxBuffer: 1 << 30, windowsHide: true })).stdout.trim();
 const tryGit = (...args) => git(...args).catch(() => '');
 const SKIP = new Set(['node_modules', 'AppData', 'Library', 'vendor']);
-const TYPES = { feat: 'Features', fix: 'Fixes', docs: 'Documentation', test: 'Tests', refactor: 'Refactoring', perf: 'Performance', style: 'Style', chore: 'Maintenance', build: 'Maintenance', ci: 'Maintenance', revert: 'Reverts' };
 
 export function findRepos(root, depth = 4) {
   const found = [];
@@ -28,14 +30,6 @@ export function findRepos(root, depth = 4) {
 export function parseRemote(url) {
   const m = url.match(/^(?:https?|ssh|git):\/\/(?:[^/@]*@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/) || url.match(/^(?:[^/@]+@)?([^/:]{2,}):(?!\\)(.+?)(?:\.git)?\/?$/);
   return m ? { host: m[1], slug: m[2] } : null;
-}
-
-export function describe(subject) {
-  const m = subject.match(/^(\w+)(?:\(([^)]*)\))?!?:\s+(.+)$/);
-  const known = m && (m[2] || TYPES[m[1].toLowerCase()]);
-  const text = (known ? m[3] : subject) || '(no message)';
-  const theme = /^revert\b/i.test(subject) ? 'Reverts' : m?.[2] ? m[2] : (m && TYPES[m[1].toLowerCase()]) || 'Other work';
-  return { s: text[0].toUpperCase() + text.slice(1), t: theme[0].toUpperCase() + theme.slice(1), k: subject.match(/\b[A-Z][A-Z0-9]+-\d+\b/)?.[0] };
 }
 
 async function mergeBranch(dir, remote, wanted) {
@@ -67,29 +61,6 @@ async function readRepo({ dir, remote }, first, last, opt) {
     h: c.h.slice(0, 9), d: c.d, ...describe(c.subject), m: c.m,
     u: web && c.p ? `https://${remote.host}/${remote.slug}${web}${c.h}` : undefined, l: c.p ? undefined : 1 }));
   return { name: opt.names[id] || opt.names[base] || id.split('/').pop(), remote: !!remote, branch: branch.replace(/^origin\//, ''), wantedMissing: wanted && branch.replace(/^origin\//, '') !== wanted ? wanted : undefined, commits };
-}
-
-const pad = n => String(n).padStart(2, '0');
-export const lastDay = month => `${month}-${new Date(+month.slice(0, 4), +month.slice(5), 0).getDate()}`;
-export const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const plural = (n, w, many = w + 's') => `${n} ${n === 1 ? w : many}`;
-
-export function summarise(month, through, repos) {
-  const all = repos.flatMap(r => r.commits), merged = all.filter(c => c.m).length, days = new Set(all.map(c => c.d)).size;
-  const when = new Date(+month.slice(0, 4), month.slice(5) - 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-  const count = {};
-  for (const c of all) count[c.t] = (count[c.t] || 0) + 1;
-  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const recap = [`${plural(all.length, 'commit')} in ${plural(repos.length, 'repository', 'repositories')} during ${when}.`,
-    ...repos.slice(0, 6).map(r => `- ${r.name}: ${plural(r.commits.length, 'commit')}, ${r.commits.filter(c => c.m).length} merged`),
-    `Main themes: ${top.map(([t, n]) => `${t} (${n})`).join(', ')}.`,
-    `Total: ${plural(all.length, 'commit')} (${merged} merged) on ${plural(days, 'active day')}.`].join('\n');
-  const notes = [], open = all.length - merged, local = repos.filter(r => r.remote).flatMap(r => r.commits).filter(c => c.l).length, alone = repos.filter(r => !r.remote).map(r => r.name);
-  if (open) notes.push(`${plural(open, 'commit is', 'commits are')} not on the main branch yet. Squash-merged work can also show here.`);
-  if (local) notes.push(`${plural(local, 'commit is', 'commits are')} only on this computer, not pushed.`);
-  if (alone.length) notes.push(`No remote, so no online backup: ${alone.join(', ')}.`);
-  notes.push('Merge status comes from your local copies. Run git fetch first for the latest.');
-  return { month, through, recap, notes, repos };
 }
 
 export async function collect({ dirs, months, authors = [], branches = {}, names = {}, depth = 4, today = localDay() }) {
