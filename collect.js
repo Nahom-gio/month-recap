@@ -38,12 +38,13 @@ async function mergeBranch(dir, remote, wanted) {
   for (const b of options) if (b && b !== 'origin/HEAD' && await tryGit(dir, 'rev-parse', '--verify', '--quiet', `${b}^{commit}`)) return b;
 }
 
+// One pass per repository, however many months are asked for
 async function readRepo({ dir, remote }, first, last, opt) {
   const own = (await tryGit(dir, 'config', 'user.email')).toLowerCase();
   const authors = new Set((opt.authors.length ? opt.authors : [own]).filter(Boolean).map(a => a.toLowerCase()));
   // Named refs only: --all would also count stashes
-  const log = await tryGit(dir, 'log', '--branches', '--remotes', '--tags', '--no-merges', `--since=${first}T00:00:00`, '--date=short', '--format=%H%x1f%ae%x1f%ad%x1f%at%x1f%s');
-  const mine = log.split('\n').map(l => l.split('\x1f')).filter(([, email, d]) => d >= first && d <= last && authors.has(email.toLowerCase()));
+  const log = await tryGit(dir, 'log', '--branches', '--remotes', '--tags', '--no-merges', ...(first ? [`--since=${first}T00:00:00`] : []), '--date=short', '--format=%H%x1f%ae%x1f%ad%x1f%at%x1f%s');
+  const mine = log.split('\n').map(l => l.split('\x1f')).filter(([, email, d]) => (!first || d >= first) && d <= last && authors.has(email.toLowerCase()));
   if (!mine.length) return;
   const base = path.basename(dir), id = remote?.slug || base;
   const wanted = opt.branches[id] || opt.branches[id.split('/').pop()];
@@ -63,7 +64,7 @@ async function readRepo({ dir, remote }, first, last, opt) {
   return { name: opt.names[id] || opt.names[base] || id.split('/').pop(), remote: !!remote, branch: branch.replace(/^origin\//, ''), wantedMissing: wanted && branch.replace(/^origin\//, '') !== wanted ? wanted : undefined, commits };
 }
 
-export async function collect({ dirs, months, authors = [], branches = {}, names = {}, depth = 4, today = localDay() }) {
+export async function collect({ dirs, months, authors = [], branches = {}, names = {}, depth = 6, today = localDay() }) {
   const warnings = [], unique = new Map();
   for (const dir of new Set(dirs.flatMap(d => findRepos(d, depth)))) {
     const common = await git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir').catch(e => { warnings.push(`Skipped ${dir}: ${(e.stderr || e.message).trim().split('\n')[0]}`); });
@@ -74,11 +75,13 @@ export async function collect({ dirs, months, authors = [], branches = {}, names
     if (old) { if (old.common !== common) warnings.push(`Skipped ${dir}: another copy of ${old.dir}`); continue; }
     unique.set(key, { dir: path.basename(common) === '.git' ? path.dirname(common) : dir, remote, common });
   }
-  const list = [...unique.values()], result = [], missing = new Set();
-  for (const month of months) {
-    const last = lastDay(month), repos = [];
-    for (let i = 0; i < list.length; i += 6) repos.push(...await Promise.all(list.slice(i, i + 6).map(r => readRepo(r, `${month}-01`, last, { authors, branches, names }))));
-    let kept = repos.filter(Boolean).sort((a, b) => b.commits.length - a.commits.length);
+  const list = [...unique.values()], result = [], missing = new Set(), read = [];
+  const all = months === 'all', wanted = all ? [] : [...months].sort();
+  for (let i = 0; i < list.length; i += 6) read.push(...await Promise.all(list.slice(i, i + 6).map(r => readRepo(r, all ? null : `${wanted[0]}-01`, all ? today : lastDay(wanted.at(-1)), { authors, branches, names }))));
+  const found = read.filter(Boolean);
+  for (const month of all ? [...new Set(found.flatMap(r => r.commits.map(c => c.d.slice(0, 7))))].sort() : wanted) {
+    const last = lastDay(month);
+    let kept = found.map(r => ({ ...r, commits: r.commits.filter(c => c.d.startsWith(month)) })).filter(r => r.commits.length).sort((a, b) => b.commits.length - a.commits.length);
     const same = (a, b) => a.d === b.d && a.s === b.s;
     kept = kept.filter((r, i) => r.remote || !kept.some((q, j) => (j < i || q.remote) && q !== r && r.commits.every(c => q.commits.some(x => same(c, x))) && warnings.push(`Skipped ${r.name}: a copy of ${q.name}`)));
     for (const r of kept) { if (r.wantedMissing) missing.add(`${r.name}: branch "${r.wantedMissing}" not found, used "${r.branch}"`); delete r.wantedMissing; }

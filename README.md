@@ -25,16 +25,25 @@ You need [Node.js](https://nodejs.org) 20 or later and [Git](https://git-scm.com
 ```
 git clone https://github.com/Nahom-gio/month-recap.git
 cd month-recap
-node cli.js --open path/to/your/projects
+node cli.js --open
+```
+
+It searches your home folder for repositories, 6 folders deep. To search somewhere else, add one or more folders:
+
+```
+node cli.js --open path/to/projects another/path
 ```
 
 More examples:
 
 ```
+node cli.js --all --open
 node cli.js --last 3 --open ~/code
 node cli.js --month 2026-10 --author me@work.com --author me@home.com ~/code
 node cli.js --branch shop=develop ~/code
 ```
+
+`--all` covers every month you have commits in. If work is missing, you may have used another email: add `--author` once for each one.
 
 `node cli.js --help` lists every option.
 

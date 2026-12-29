@@ -25,6 +25,10 @@ test('merged, unmerged, other people, other months, stashes', async () => {
   assert.deepEqual(m.repos[0].commits.map(c => [c.s, c.t, c.m, c.k]), [['First', 'Search', 1, undefined], ['ABC-12 open work', 'Fixes', 0, 'ABC-12']]);
   assert.match(m.recap, /2 commits \(1 merged\) on 2 active days/);
 });
+test('all time finds every month in one pass', async () => {
+  const r = await march([path.join(root, 'one')], { months: 'all' });
+  assert.deepEqual(r.months.map(m => [m.month, m.repos[0].commits.length]), [['2026-02', 1], ['2026-03', 2]]);
+});
 test('a rebased copy counts once and the merged copy wins', async () => {
   const d = repo('two/app');
   commit(d, 'base', '2026-02-01'); g(d, ['checkout', '-b', 'topic']); commit(d, 'feat: work', '2026-03-05');
@@ -62,5 +66,5 @@ test('command line: clear errors, and never overwrites a foreign file', () => {
   const run = (...a) => spawnSync(process.execPath, [cli, ...a], { cwd: root, encoding: 'utf8' });
   fs.writeFileSync(out, 'mine'); assert.match(run('-m', '2026-03', '-o', out, d).stderr, /not made by month-recap/); assert.equal(fs.readFileSync(out, 'utf8'), 'mine');
   fs.rmSync(out); assert.equal(run('-m', '2026-03', '-o', out, d).status, 0); assert.equal(run('-m', '2026-03', '-o', out, d).status, 0);
-  assert.match(run('-m', '2026-13', d).stderr, /not a month/); assert.match(run('-m', '2020-01', d).stderr, /none of your commits/); assert.match(run('nowhere').stderr, /folder not found/);
+  assert.match(run('-m', '2026-13', d).stderr, /not a month/); assert.match(run('-m', '2020-01', d).stderr, /none of your commits/); assert.match(run('--all', '--last', '2', d).stderr, /on its own/); assert.match(run('--all', '-o', out, d).stdout, /All time: 3 commits in 2 months/); assert.match(run('nowhere').stderr, /folder not found/);
 });

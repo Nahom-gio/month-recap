@@ -35,7 +35,7 @@ b.n{display:block;font-size:clamp(28px,4vw,44px)}
 <header class="band"><div class="top"><strong>Monthly git recap</strong><label>Month <select id="month"></select></label></div>
 <h1 id="title">Loading your recap…</h1><div class="figs" id="figs"></div><p id="sample" hidden>Sample data: the projects and commits on this page are made up.</p></header>
 <main id="main" hidden>
-<section class="band"><div class="row"><h2>Commits per day</h2><div class="key"><span><i style="background:var(--merged)"></i>Merged</span><span><i style="background:var(--open)"></i>Not merged</span></div></div><svg id="days" role="group" aria-label="Commits per day"></svg><p id="tip" aria-live="polite"></p></section>
+<section class="band"><div class="row"><h2 id="per">Commits per day</h2><div class="key"><span><i style="background:var(--merged)"></i>Merged</span><span><i style="background:var(--open)"></i>Not merged</span></div></div><svg id="days" role="group" aria-label="Commits per day"></svg><p id="tip" aria-live="polite"></p></section>
 <section class="band mist"><div class="two"><div><div class="row"><h2>Recap</h2><button id="copy">Copy recap</button></div><p id="recap"></p></div><div><h2>Worth knowing</h2><ul id="notes"></ul></div></div></section>
 <section class="band"><div class="two" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><div><h2 style="margin-bottom:14px">By repository</h2><div id="repos"></div></div><div><h2 style="margin-bottom:14px">By theme</h2><div id="themes"></div></div></div></section>
 <section class="band" style="border-top:1px solid var(--line)"><h2>Every commit</h2>
@@ -50,34 +50,40 @@ let D,C=[],shown=60,months=[];
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const group=k=>{const g={};for(const c of C){const x=g[c[k]]??=[0,0];x[c.m?0:1]++}return Object.entries(g).sort((a,b)=>b[1][0]+b[1][1]-a[1][0]-a[1][1])};
 const bars=(id,k)=>{const g=group(k),max=Math.max(...g.map(([,v])=>v[0]+v[1]));$(id).innerHTML=g.map(([n,[a,b]])=>`<div class="bar" title="${a} merged, ${b} not merged"><span>${esc(n)}</span><div class="track">${a?`<i style="width:${a/max*100}%;background:var(--merged)"></i>`:''}${b?`<i style="width:${b/max*100}%;background:var(--open)"></i>`:''}</div><span>${a+b}</span></div>`).join('')};
-const draw=()=>{if(!D)return;const s=$('days'),W=s.clientWidth,H=270,L=30,B=26,T=22,n=new Date(+D.month.slice(0,4),+D.month.slice(5),0).getDate();
- const v=Array.from({length:n},(_,i)=>{const d=`${D.month}-${String(i+1).padStart(2,'0')}`,x=C.filter(c=>c.d===d),a=x.filter(c=>c.m).length;return{d,a,b:x.length-a}});
- const max=Math.max(1,...v.map(x=>x.a+x.b)),step=max>200?100:max>100?50:max>50?20:max>20?10:max>8?5:2,top=Math.ceil(max/step)*step,y=q=>H-B-q/top*(H-B-T),bw=(W-L)/n,w=Math.min(24,bw-2),every=bw<20?5:1;
+const nice=x=>{const p=10**Math.floor(Math.log10(Math.max(1,x)));return[1,2,5,10].find(k=>k*p>=x)*p};
+const span=(a,b)=>{const o=[];for(let[y,m]=a.split('-').map(Number);;m===12?(y++,m=1):m++){const s=`${y}-${String(m).padStart(2,'0')}`;o.push(s);if(s>=b)return o}};
+const everything=()=>{const r={},ms=[...DATA.months].sort((a,b)=>a.month<b.month?-1:1);for(const m of ms)for(const x of m.repos)(r[x.name]??={name:x.name,commits:[]}).commits.push(...x.commits);
+ const repos=Object.values(r).sort((a,b)=>b.commits.length-a.commits.length),c=repos.flatMap(x=>x.commits),open=c.filter(x=>!x.m).length,mine=c.filter(x=>x.l).length,range=`${label(ms[0].month)} to ${label(ms.at(-1).month)}`;
+ return{month:'all',through:ms.at(-1).through,repos,recap:[`${plural(c.length,'commit')} from ${range}.`,...repos.slice(0,8).map(x=>`- ${x.name}: ${plural(x.commits.length,'commit')}`),...(repos.length>8?[`- and ${repos.length-8} more`]:[]),`Total: ${plural(c.length,'commit')} (${c.length-open} merged) in ${repos.length===1?'1 repository':repos.length+' repositories'}.`].join('\n'),notes:[...(open?[`${plural(open,'commit')} not on the main branch.`]:[]),...(mine?[`${plural(mine,'commit')} only on this computer.`]:[]),'Choose a month to see its own recap and notes.']}};
+const draw=()=>{if(!D)return;const s=$('days'),W=s.clientWidth,H=270,L=30,B=26,T=22,all=D.month==='all',days=all?span(months.at(-1),months[0]):Array.from({length:new Date(+D.month.slice(0,4),+D.month.slice(5),0).getDate()},(_,i)=>`${D.month}-${String(i+1).padStart(2,'0')}`),n=days.length;
+ const by={};for(const c of C)(by[all?c.d.slice(0,7):c.d]??=[]).push(c);
+ const v=days.map(d=>{const x=by[d]||[],a=x.filter(c=>c.m).length;return{d,a,b:x.length-a}});
+ const max=Math.max(1,...v.map(x=>x.a+x.b)),step=nice(max/4),top=Math.ceil(max/step)*step,y=q=>H-B-q/top*(H-B-T),bw=(W-L)/n,w=Math.max(1,Math.min(24,bw-2)),every=all?Math.ceil(64/bw):bw<20?5:1;
  let o='';for(let q=0;q<=top;q+=step)o+=`<line x1="${L}" x2="${W}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"/><text x="${L-8}" y="${y(q)+4}" text-anchor="end">${q}</text>`;
  const cap=(x,y0,h,f)=>{const r=Math.min(4,h,w/2);return`<path fill="${f}" d="M${x} ${y0+h}v${-(h-r)}q0 ${-r} ${r} ${-r}h${w-2*r}q${r} 0 ${r} ${r}v${h-r}z"/>`};
- v.forEach((x,i)=>{const X=L+i*bw+(bw-w)/2,t=x.a+x.b,say=`${label(x.d,{weekday:'long',day:'numeric',month:'long'})}: ${plural(t,'commit')}${t?`, ${x.a} merged and ${x.b} not merged`:''}`;
+ v.forEach((x,i)=>{const X=L+i*bw+(bw-w)/2,t=x.a+x.b,say=`${all?label(x.d):label(x.d,{weekday:'long',day:'numeric',month:'long'})}: ${plural(t,'commit')}${t?`, ${x.a} merged and ${x.b} not merged`:''}`;
   o+=`<g tabindex="0" role="img" aria-label="${say}" data-say="${say}"><rect class="hit" x="${L+i*bw}" y="${T-18}" width="${bw}" height="${H-B-T+18}"/>`;
   if(x.a)o+=x.b?`<rect x="${X}" y="${y(x.a)}" width="${w}" height="${y(0)-y(x.a)}" fill="var(--merged)"/>`:cap(X,y(x.a),y(0)-y(x.a),'var(--merged)');
   if(x.b)o+=cap(X,y(t),Math.max(2,y(x.a)-y(t)-(x.a?2:0)),'var(--open)');
   if(t===max)o+=`<text x="${X+w/2}" y="${y(t)-6}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${t}</text>`;
-  o+='</g>';if(i===0||(i+1)%every===0)o+=`<text x="${X+w/2}" y="${H-6}" text-anchor="middle">${i+1}</text>`});
+  o+='</g>';if(all?i%every===0&&(n===1||X+w/2<W-24):i===0||(i+1)%every===0)o+=`<text x="${X+w/2}" y="${H-6}" text-anchor="${all&&i===0?'start':'middle'}">${all?label(x.d,{month:'short',year:'2-digit'}):i+1}</text>`});
  s.innerHTML=o};
 const list=()=>{const q=$('q').value.trim().toLowerCase(),r=$('fr').value,t=$('ft').value,s=$('fs').value;
  const x=C.filter(c=>(!r||c.r===r)&&(!t||c.t===t)&&(!s||(s==='l'?c.l:c.m==s))&&(!q||`${c.s} ${c.h} ${c.k||''} ${c.t}`.toLowerCase().includes(q)));
  $('count').textContent=x.length?`${plural(x.length,'commit')}, newest first`:'No commits match. Try fewer words or clear a filter.';
- $('list').innerHTML=x.slice(0,shown).map(c=>{const txt=esc(c.s);return`<li><small>${label(c.d,{day:'numeric',month:'short'})}</small><span>${/^https:\/\//.test(c.u||'')?`<a href="${esc(c.u)}">${txt}</a>`:txt}${c.k?` <small>${esc(c.k)}</small>`:''}${c.l?' <small>(only on my computer)</small>':''}</span><small>${esc(c.r)}</small><small class="st"><i style="background:var(${c.m?'--merged':'--open'})"></i>${c.m?'Merged':'Not merged'}</small></li>`}).join('');
+ $('list').innerHTML=x.slice(0,shown).map(c=>{const txt=esc(c.s);return`<li><small>${label(c.d,{day:'numeric',month:'short',year:D.month==='all'?'numeric':undefined})}</small><span>${/^https:\/\//.test(c.u||'')?`<a href="${esc(c.u)}">${txt}</a>`:txt}${c.k?` <small>${esc(c.k)}</small>`:''}${c.l?' <small>(only on my computer)</small>':''}</span><small>${esc(c.r)}</small><small class="st"><i style="background:var(${c.m?'--merged':'--open'})"></i>${c.m?'Merged':'Not merged'}</small></li>`}).join('');
  $('more').hidden=x.length<=shown};
-const load=m=>{D=DATA.months.find(x=>x.month===m);
+const load=m=>{D=m==='all'?everything():DATA.months.find(x=>x.month===m);
  C=D.repos.flatMap(r=>r.commits.map(c=>({...c,r:r.name}))).sort((a,b)=>b.d<a.d?-1:b.d>a.d?1:0);shown=60;$('month').value=m;
  const a=C.filter(c=>c.m).length,days=new Set(C.map(c=>c.d)).size;
- $('title').textContent=`${plural(C.length,'commit')} in ${label(m)}, ${a} merged so far`;
+ const all=m==='all';$('title').textContent=`${plural(C.length,'commit')} ${all?`since ${label(months.at(-1))}`:`in ${label(m)}`}, ${a} merged so far`;$('per').textContent=`Commits per ${all?'month':'day'}`;$('days').setAttribute('aria-label',$('per').textContent);
  $('figs').innerHTML=[[a,'merged'],[C.length-a,'not merged yet'],[days,'active days'],[D.repos.length,'repositories']].map(([n,t])=>`<div><b class="n">${n}</b>${t}</div>`).join('');
  $('main').hidden=false;$('recap').textContent=D.recap;$('notes').innerHTML=D.notes.map(n=>`<li>${esc(n)}</li>`).join('');
- $('tip').textContent=`Data up to ${label(D.through,{day:'numeric',month:'long'})}. Point at or tap a day for its count.`;
+ $('tip').textContent=`Data up to ${label(D.through,{day:'numeric',month:'long',year:all?'numeric':undefined})}. Point at or tap a ${all?'month':'day'} for its count.`;
  bars('repos','r');bars('themes','t');
  for(const[i,k]of[['fr','r'],['ft','t']])$(i).innerHTML='<option value="">All</option>'+group(k).map(([n])=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
  $('q').value=$('fs').value='';draw();list()};
-const route=()=>{const h=location.hash.slice(1);load(months.includes(h)?h:months[0])};
+const route=()=>{const h=location.hash.slice(1);load(months.includes(h)||(h==='all'&&months.length>1)?h:DATA.view==='all'&&months.length>1?'all':months[0])};
 for(const i of['q','fr','ft','fs'])$(i).addEventListener('input',()=>{shown=60;list()});
 $('more').onclick=()=>{shown+=60;list()};
 $('month').onchange=e=>{location.hash=e.target.value};
@@ -85,7 +91,7 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(D.recap);$('
 for(const e of['pointerover','focusin','click'])$('days').addEventListener(e,x=>{const g=x.target.closest('g');if(g)$('tip').textContent=g.dataset.say});
 const ro=new ResizeObserver(draw);ro.observe($('days'));
 addEventListener('hashchange',()=>DATA&&route());
-const start=()=>{months=DATA.months.map(x=>x.month).sort().reverse();$("month").innerHTML=months.map(m=>`<option value="${m}">${label(m)}</option>`).join("");$("sample").hidden=!DATA.sample;route()};
+const start=()=>{months=DATA.months.map(x=>x.month).sort().reverse();$("month").innerHTML=(months.length>1?'<option value="all">All months</option>':'')+months.map(m=>`<option value="${m}">${label(m)}</option>`).join("");$("sample").hidden=!DATA.sample;route()};
 globalThis.showRecap=d=>{DATA=d;start()};
 if(DATA)start();
 }
