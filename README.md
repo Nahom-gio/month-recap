@@ -10,7 +10,7 @@ It searches your folders for git repositories, finds your commits on every branc
 - a searchable list of every commit
 - a short text you can copy into a report
 
-Open `demo/index.html` to see it with made-up data.
+**[See the demo](https://nahom-gio.github.io/month-recap/demo/)** with made-up data.
 
 ## Use it
 
