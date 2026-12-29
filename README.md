@@ -16,7 +16,7 @@ It searches your folders for git repositories, finds your commits on every branc
 
 **[Open the web version](https://nahom-gio.github.io/month-recap/app/)** and type a GitHub username. There is nothing to install.
 
-It reads your commits and pull requests straight from GitHub. Public repositories need no account. For private ones, add a read-only access token: it is sent only to GitHub and never saved. Work that is not on GitHub is not shown, so the version below is more complete.
+It reads your commits and pull requests straight from GitHub. Public repositories need no account. For private ones, sign in with GitHub and choose which repositories it may read. Access is read-only. Work that is not on GitHub is not shown, so the version below is more complete.
 
 ## Run it on your computer
 
@@ -49,7 +49,7 @@ node cli.js --branch shop=develop ~/code
 
 ## Privacy
 
-- On your computer, nothing is uploaded and the page makes no network requests. The web version talks only to GitHub.
+- On your computer, nothing is uploaded and the page makes no network requests. The web version gets your commits straight from GitHub. When you sign in, a small function (`login/worker.js`) completes the sign-in with GitHub. It never sees your commits and stores nothing. The access lasts at most 8 hours, and the page forgets it when you close or reload the tab.
 - Repositories are only read. It never fetches, commits or changes anything.
 - The page contains your commit messages. Check that you may share them before you send it to anyone.
 
